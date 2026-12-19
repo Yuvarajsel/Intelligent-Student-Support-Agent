@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "assessment_id": "bit-ai-agents-a1",
+  "assessment_version": "1.1",
+  "title": "Intelligent Student Support Agent",
+  "cohort": "BIT Sathyamangalam, Batch 1",
+  "slug": "student-support-agent",
+  "level": "medium-to-hard",
+  "runtime": {
+    "language": "python",
+    "minimum_version": "3.11"
+  },
+  "specs": [
+    "SPEC-01",
+    "SPEC-02",
+    "SPEC-03",
+    "SPEC-04",
+    "SPEC-05",
+    "SPEC-06",
+    "SPEC-07",
+    "SPEC-08",
+    "SPEC-09",
+    "SPEC-10"
+  ],
+  "core_specs": [
+    "SPEC-01",
+    "SPEC-02",
+    "SPEC-03",
+    "SPEC-04",
+    "SPEC-05",
+    "SPEC-06"
+  ],
+  "stretch_specs": [
+    "SPEC-07",
+    "SPEC-08",
+    "SPEC-09",
+    "SPEC-10"
+  ],
+  "expected_effort_days": "2-3"
+}

@@ -1,0 +1,230 @@
+"""The reasoning-and-action loop.
+
+One call to `run_turn` handles one message from the student:
+
+1. If an action is waiting for approval, interpret the reply as yes or no.
+2. Otherwise add the message to the history.
+3. Ask the model what to do next. If it calls tools, run them and repeat.
+4. When the model answers in text, return that answer.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+
+from support_agent.agent_loop.router import Router
+from support_agent.campus_data import CampusData
+from support_agent.guardrails.approval import (
+    ApprovalGate,
+    PendingAction,
+    approval_question,
+    describe_action,
+    parse_decision,
+)
+from support_agent.llm.base import LLMClient, llm_info
+from support_agent.logs.trace import Tracer, TurnTrace
+from support_agent.memory.context import fit_history
+from support_agent.memory.session import Session
+from support_agent.memory.store import MemoryStore
+from support_agent.messages import assistant_message, tool_message, user_message
+from support_agent.prompts import Prompt
+from support_agent.rag.retriever import Retriever
+from support_agent.tools.executor import ToolExecutor
+from support_agent.tools.registry import ToolContext, ToolRegistry
+
+STEP_LIMIT_REPLY = (
+    "I'm sorry, this is taking longer than expected. Could you rephrase your question, "
+    "or would you like me to raise a support ticket?"
+)
+
+
+@dataclass
+class AgentResult:
+    reply: str
+    status: str
+    run_id: str
+    pending_action: PendingAction | None = None
+    tools_used: list[str] = field(default_factory=list)
+
+
+class Agent:
+    def __init__(
+        self,
+        llm: LLMClient,
+        registry: ToolRegistry,
+        executor: ToolExecutor,
+        *,
+        campus: CampusData,
+        memory: MemoryStore,
+        retriever: Retriever,
+        system_prompt: Prompt,
+        tracer: Tracer,
+        today: date | None = None,
+        max_steps: int = 6,
+        router: Router | None = None,
+        context_budget: int | None = None,
+    ) -> None:
+        self.llm = llm
+        self.registry = registry
+        self.executor = executor
+        self.campus = campus
+        self.memory = memory
+        self.retriever = retriever
+        self.system_prompt = system_prompt
+        self.tracer = tracer
+        self.today = today or date.today()
+        self.max_steps = max_steps
+        self.router = router  # SPEC-10: not wired in yet
+        self.context_budget = context_budget
+        self.approval_gate = ApprovalGate()
+
+    def new_session(self, student_id: str) -> Session:
+        if self.campus.get_student(student_id) is None:
+            raise ValueError(f"Unknown student id {student_id}")
+        return Session(student_id=student_id)
+
+    # ------------------------------------------------------------------ turn
+
+    def run_turn(self, session: Session, user_text: str) -> AgentResult:
+        trace = self.tracer.start(
+            student_id=session.student_id,
+            session_id=session.session_id,
+            user_input=user_text,
+            prompt_version=self.system_prompt.version,
+            llm=llm_info(self.llm),
+        )
+        ctx = self._tool_context(session, trace)
+        tools_used: list[str] = []
+
+        if session.pending_action is not None:
+            early = self._resolve_pending(session, user_text, ctx, trace, tools_used)
+            if early is not None:
+                return early
+        else:
+            session.history.append(user_message(user_text))
+
+        system = self._render_system(session)
+        tools = self.registry.schemas()
+        trace.event("tools_offered", tools=[t["name"] for t in tools])
+
+        for step in range(self.max_steps):
+            messages = (
+                session.history
+                if self.context_budget is None
+                else fit_history(session.history, self.context_budget)
+            )
+            response = self.llm.complete(system, messages, tools)
+            trace.event(
+                "llm_call",
+                step=step,
+                text=response.text,
+                tool_calls=[c.to_dict() for c in response.tool_calls],
+                usage=response.usage,
+                response_id=response.response_id,
+                model=response.model,
+            )
+            if not response.tool_calls:
+                reply = response.text or ""
+                session.history.append({"role": "assistant", "content": reply})
+                return self._finish(trace, reply, "answered", tools_used=tools_used)
+
+            session.history.append(assistant_message(response))
+            call = response.tool_calls[0]
+            tool = self.registry.get(call.name)
+            requires_approval = bool(tool and tool.requires_approval)
+            if self.approval_gate.needs_approval(call, requires_approval):
+                pending = PendingAction.from_call(call, describe_action(call.name, call.arguments))
+                session.pending_action = pending
+                trace.event("approval_requested", action=pending.__dict__)
+                return self._finish(
+                    trace, approval_question(pending), "awaiting_approval",
+                    pending=pending, tools_used=tools_used,
+                )
+            result = self.executor.execute(call, ctx)
+            tools_used.append(call.name)
+            trace.event("tool_call", **result.to_trace())
+            session.history.append(
+                tool_message(response.tool_calls[-1].id, call.name, result.content())
+            )
+
+        raise RuntimeError(f"Agent did not finish within {self.max_steps} steps")
+
+    # --------------------------------------------------------------- helpers
+
+    def _resolve_pending(
+        self,
+        session: Session,
+        user_text: str,
+        ctx: ToolContext,
+        trace: TurnTrace,
+        tools_used: list[str],
+    ) -> AgentResult | None:
+        pending = session.pending_action
+        assert pending is not None
+        decision = parse_decision(user_text)
+        trace.event("approval_decision", decision=decision, action_id=pending.action_id)
+        if decision == "unclear":
+            return self._finish(
+                trace, approval_question(pending), "awaiting_approval",
+                pending=pending, tools_used=tools_used,
+            )
+        if decision == "approve":
+            self.approval_gate.record_approval(pending)
+            result = self.executor.execute(pending.to_call(), ctx)
+            tools_used.append(pending.tool)
+            trace.event("tool_call", **result.to_trace())
+            session.history.append(tool_message(pending.call_id, pending.tool, result.content()))
+        else:
+            session.history.append(tool_message(
+                pending.call_id, pending.tool,
+                '{"ok": false, "error": {"code": "DECLINED_BY_STUDENT", '
+                '"message": "The student chose not to go ahead.", "retryable": false}}',
+            ))
+        session.pending_action = None
+        return None
+
+    def _tool_context(self, session: Session, trace: TurnTrace) -> ToolContext:
+        return ToolContext(
+            student_id=session.student_id,
+            campus=self.campus,
+            memory=self.memory,
+            retriever=self.retriever,
+            today=self.today,
+            session=session,
+            trace=trace,
+        )
+
+    def _render_system(self, session: Session) -> str:
+        student = self.campus.get_student(session.student_id) or {}
+        tickets = self.memory.recent_tickets(session.student_id)
+        memory_lines = [
+            f"- Ticket {t['ticket_id']} ({t['status']}): {t['summary']}" for t in tickets
+        ] or ["- No previous tickets."]
+        return self.system_prompt.render(
+            student_name=student.get("name", "Student"),
+            student_id=session.student_id,
+            department=student.get("department", "unknown"),
+            year=student.get("year", "unknown"),
+            today=self.today.isoformat(),
+            memory="\n".join(memory_lines),
+        )
+
+    def _finish(
+        self,
+        trace: TurnTrace,
+        reply: str,
+        status: str,
+        *,
+        pending: PendingAction | None = None,
+        tools_used: list[str] | None = None,
+    ) -> AgentResult:
+        trace.finish(reply, status)
+        return AgentResult(
+            reply=reply,
+            status=status,
+            run_id=trace.run_id,
+            pending_action=pending,
+            tools_used=list(tools_used or []),
+        )
+

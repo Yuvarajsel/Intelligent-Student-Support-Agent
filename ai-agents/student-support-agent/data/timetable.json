@@ -1,0 +1,31 @@
+{
+  "_note": "Mock end-semester timetable for December 2026.",
+  "courses": {
+    "CS3501": "Compiler Design",
+    "CS3502": "Computer Networks",
+    "CS3511": "Computer Networks Laboratory",
+    "EC3501": "Digital Signal Processing",
+    "EC3502": "VLSI Design",
+    "EC3511": "DSP Laboratory",
+    "ME2301": "Fluid Mechanics",
+    "ME2302": "Manufacturing Technology",
+    "ME2311": "Manufacturing Laboratory",
+    "IT4701": "Cloud Computing",
+    "IT4702": "Information Security",
+    "IT4711": "Cloud Computing Laboratory"
+  },
+  "exams": [
+    {"course_code": "CS3511", "type": "practical", "date": "2026-12-15", "session": "FN", "venue": "Networks Lab, Block C"},
+    {"course_code": "CS3501", "type": "theory", "date": "2026-12-22", "session": "FN", "venue": "Block A 101"},
+    {"course_code": "CS3502", "type": "theory", "date": "2026-12-24", "session": "AN", "venue": "Block A 101"},
+    {"course_code": "EC3511", "type": "practical", "date": "2026-12-14", "session": "AN", "venue": "DSP Lab, Block E"},
+    {"course_code": "EC3501", "type": "theory", "date": "2026-12-21", "session": "FN", "venue": "Block E 204"},
+    {"course_code": "EC3502", "type": "theory", "date": "2026-12-23", "session": "FN", "venue": "Block E 204"},
+    {"course_code": "ME2311", "type": "practical", "date": "2026-12-11", "session": "FN", "venue": "Workshop 2"},
+    {"course_code": "ME2301", "type": "theory", "date": "2026-12-21", "session": "AN", "venue": "Block M 110"},
+    {"course_code": "ME2302", "type": "theory", "date": "2026-12-23", "session": "AN", "venue": "Block M 110"},
+    {"course_code": "IT4711", "type": "practical", "date": "2026-12-16", "session": "FN", "venue": "Cloud Lab, Block D"},
+    {"course_code": "IT4701", "type": "theory", "date": "2026-12-22", "session": "AN", "venue": "Block D 305"},
+    {"course_code": "IT4702", "type": "theory", "date": "2026-12-26", "session": "FN", "venue": "Block D 305"}
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "_note": "Mock student records for training. All names and contact details are fictional.",
+  "students": [
+    {
+      "student_id": "BIT2023CS045",
+      "name": "Ravi Kumar",
+      "department": "CSE",
+      "year": 3,
+      "semester": 5,
+      "email": "ravi.kumar@students.bit.example",
+      "phone": "+91 98765 43210",
+      "attendance": {"CS3501": 82, "CS3502": 71, "CS3511": 90},
+      "lab_records": [
+        {"course_code": "CS3511", "submitted": false, "signed_experiments": 8, "total_experiments": 10}
+      ],
+      "fees": {"outstanding": 0, "currency": "INR", "last_payment": "2026-07-14", "clearance_certificate": true}
+    },
+    {
+      "student_id": "BIT2023EC012",
+      "name": "Priya Sundaram",
+      "department": "ECE",
+      "year": 3,
+      "semester": 5,
+      "email": "priya.s@students.bit.example",
+      "phone": "+91 91234 56780",
+      "attendance": {"EC3501": 88, "EC3502": 79, "EC3511": 92},
+      "lab_records": [
+        {"course_code": "EC3511", "submitted": true, "signed_experiments": 12, "total_experiments": 12}
+      ],
+      "fees": {"outstanding": 12500, "currency": "INR", "last_payment": "2026-01-10", "clearance_certificate": false}
+    },
+    {
+      "student_id": "BIT2024ME020",
+      "name": "Arjun Mohan",
+      "department": "MECH",
+      "year": 2,
+      "semester": 3,
+      "email": "arjun.m@students.bit.example",
+      "phone": "+91 99887 66554",
+      "attendance": {"ME2301": 61, "ME2302": 77, "ME2311": 85},
+      "lab_records": [
+        {"course_code": "ME2311", "submitted": true, "signed_experiments": 9, "total_experiments": 9}
+      ],
+      "fees": {"outstanding": 0, "currency": "INR", "last_payment": "2026-07-12", "clearance_certificate": true}
+    },
+    {
+      "student_id": "BIT2022IT007",
+      "name": "Divya Raman",
+      "department": "IT",
+      "year": 4,
+      "semester": 7,
+      "email": "divya.r@students.bit.example",
+      "phone": "+91 90000 11122",
+      "attendance": {"IT4701": 91, "IT4702": 86, "IT4711": 95},
+      "lab_records": [
+        {"course_code": "IT4711", "submitted": true, "signed_experiments": 10, "total_experiments": 10}
+      ],
+      "fees": {"outstanding": 0, "currency": "INR", "last_payment": "2026-07-03", "clearance_certificate": true}
+    }
+  ]
+}

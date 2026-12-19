@@ -1,0 +1,25 @@
+.DS_Store
+.idea/
+.vscode/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Secrets and local state
+.env
+*.db
+voice_out/
+
+# Traces: auto-named traces are ignored; the five renamed ones (01_..05_) are kept
+**/logs/2*.json
+
+# Submission output
+submission/

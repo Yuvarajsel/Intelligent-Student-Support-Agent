@@ -10,10 +10,15 @@ One call to `run_turn` handles one message from the student:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import date
 
-from support_agent.agent_loop.router import Router
+from support_agent.agent_loop.router import (
+    CLARIFY_REPLY,
+    ESCALATION_REPLY,
+    ROUTE_TOOLS,
+    Router,
+)
 from support_agent.campus_data import CampusData
 from support_agent.guardrails.approval import (
     ApprovalGate,
@@ -99,15 +104,36 @@ class Agent:
         tools_used: list[str] = []
         allowed_citations: set[str] = set()
 
-        if session.pending_action is not None:
+        was_pending = session.pending_action is not None
+        if was_pending:
             early = self._resolve_pending(session, user_text, ctx, trace, tools_used)
             if early is not None:
                 return early
         else:
             session.history.append(user_message(user_text))
 
+        active_route = session.active_route if was_pending else None
+        if self.router is not None and not was_pending:
+            decision = self.router.route(user_text)
+            trace.set("route", asdict(decision))
+            active_route = decision.route
+            session.active_route = active_route
+            if decision.route == "clarify":
+                session.history.append({"role": "assistant", "content": CLARIFY_REPLY})
+                return self._finish(trace, CLARIFY_REPLY, "clarify", tools_used=tools_used)
+            if decision.route == "escalate":
+                escalation = self.memory.create_escalation(
+                    session.student_id, decision.reason, user_text
+                )
+                reply = ESCALATION_REPLY.format(escalation_id=escalation["escalation_id"])
+                session.history.append({"role": "assistant", "content": reply})
+                return self._finish(trace, reply, "escalated", tools_used=tools_used)
+
         system = self._render_system(session)
-        tools = self.registry.schemas()
+        if active_route in ROUTE_TOOLS:
+            tools = self.registry.schemas(list(ROUTE_TOOLS[active_route]))
+        else:
+            tools = self.registry.schemas()
         trace.event("tools_offered", tools=[t["name"] for t in tools])
 
         for step in range(self.max_steps):

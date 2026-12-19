@@ -1,4 +1,4 @@
-# BIT AI Agents assignments
+# AI Agents assignments
 
 Hands-on assignments for the AI Agents programme at Bannari Amman Institute of
 Technology (BIT), Sathyamangalam, maintained by Navigate Labs.

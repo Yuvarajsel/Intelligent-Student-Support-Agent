@@ -138,7 +138,8 @@ class Agent:
                         call, describe_action(call.name, call.arguments)
                     )
                     session.pending_action = pending
-                    trace.event("approval_requested", action=pending.__dict__)
+                    session.unclear_replies = 0
+                    trace.event("approval_requested", action=pending.snapshot().__dict__)
                     for skipped in response.tool_calls[idx + 1 :]:
                         session.history.append(tool_message(
                             skipped.id,
@@ -149,7 +150,7 @@ class Agent:
                         ))
                     return self._finish(
                         trace, approval_question(pending), "awaiting_approval",
-                        pending=pending, tools_used=tools_used,
+                        pending=pending.snapshot(), tools_used=tools_used,
                     )
                 result = self.executor.execute(call, ctx)
                 tools_used.append(call.name)
@@ -174,10 +175,22 @@ class Agent:
         decision = parse_decision(user_text)
         trace.event("approval_decision", decision=decision, action_id=pending.action_id)
         if decision == "unclear":
-            return self._finish(
-                trace, approval_question(pending), "awaiting_approval",
-                pending=pending, tools_used=tools_used,
-            )
+            session.unclear_replies += 1
+            if session.unclear_replies < 3:
+                return self._finish(
+                    trace, approval_question(pending), "awaiting_approval",
+                    pending=pending.snapshot(), tools_used=tools_used,
+                )
+            session.history.append(tool_message(
+                pending.call_id, pending.tool,
+                '{"ok": false, "error": {"code": "NO_CONFIRMATION", '
+                '"message": "Cancelled because no clear yes or no confirmation was received.", '
+                '"retryable": false}}',
+            ))
+            session.pending_action = None
+            session.unclear_replies = 0
+            return None
+        session.unclear_replies = 0
         if decision == "approve":
             self.approval_gate.record_approval(pending)
             result = self.executor.execute(pending.to_call(), ctx)

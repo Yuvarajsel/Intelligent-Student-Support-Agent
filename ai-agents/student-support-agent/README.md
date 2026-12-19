@@ -221,3 +221,55 @@ pytest tests/test_existing_behavior.py tests/test_nexus_client.py tests/test_tra
 
 Formal LLM evaluations are not part of this assignment. Keep your traces clean:
 the next module evaluates this system from them.
+
+## My notes
+
+### Features implemented
+- **Core (SPEC-01 to SPEC-06)**
+  - `SPEC-01`: Student data isolation enforced in `guardrails/access.py` (`resolve_student_id`) and `memory/store.py` (`recent_tickets`), with `ACCESS_DENIED` and `guardrail` trace events.
+  - `SPEC-02`: Section-aware, sentence-bounded chunking with whole-sentence overlap in `rag/chunker.py`.
+  - `SPEC-03`: Multi-tool execution preserving each `tool_call_id`, `SKIPPED_AWAITING_APPROVAL` for trailing calls after approval pause, `UNKNOWN_TOOL` reporting, and safe `step_limit` fallback (`STEP_LIMIT_REPLY`).
+  - `SPEC-04`: Word-boundary, deny-first approval parsing (`parse_decision`), single-use action binding with immutable snapshots, and 3-strike unclear reply cancellation (`NO_CONFIRMATION`).
+  - `SPEC-05`: Okapi BM25 (`rag/bm25.py`), `HybridRetriever` (`rag/retriever.py`, now default in `config.py`), and `verify_citations()` grounding wired into `agent_loop/loop.py`.
+  - `SPEC-06`: Schema validation, daemon-thread timeouts, retry with backoff, `TOOL_UNAVAILABLE` fallback, and safe `INTERNAL_ERROR` masking in `tools/executor.py`.
+- **Stretch (SPEC-07 to SPEC-10)**
+  - `SPEC-07`: Deterministic exam eligibility workflow in `workflows/eligibility.py`.
+  - `SPEC-08`: Turn-safe context window management and summarization in `memory/context.py`.
+  - `SPEC-09`: `to_speakable()` formatting and resilient `VoiceSession.handle_audio()` in `voice/pipeline.py`.
+  - `SPEC-10`: Structured `Router.route()` with JSON extraction/repair, tool scoping, escalation handoff, and `prompts/router_v2.md`.
+
+### Commands to run the project
+```powershell
+cd ai-agents/student-support-agent
+$env:PYTHONPATH = "src"
+
+# Run full test suite and linter
+python -m pytest
+python -m ruff check .
+
+# Try CLI commands (offline model, no API key required)
+python -m support_agent students
+python -m support_agent search "hall ticket withheld fee dues"
+python -m support_agent chat --student BIT2023CS045
+python -m support_agent chat --student BIT2023CS045 --router
+python -m support_agent voice --student BIT2023CS045 samples/audio/attendance_question.wav
+
+# Validate required execution traces
+python scripts/check_traces.py
+
+# Package submission
+python scripts/package_submission.py <YOUR_ROLL_NUMBER>
+```
+
+### Tests executed
+- Full offline suite (`python -m pytest`): **130 passed** (existing behavior, Nexus client, trace checker, SPEC-01 through SPEC-10).
+- Linter (`python -m ruff check .`): **All checks passed!**
+- Trace validator (`python scripts/check_traces.py`): **All 4 core traces valid** (`01_rag_policy_query.json`, `03_multi_step_tools.json`, `04_approval.json`, `05_simulated_failure.json`).
+
+### Known limitations and remaining issues
+- `OfflineLLM` is a keyword-based stand-in: it truncates policy/tool summaries and can over-trigger `check_timetable` whenever a question contains the word `"exams"`.
+- `HashingEmbedder` matches lexical unigrams/bigrams rather than semantic synonyms; switching to `SentenceTransformerEmbedder` improves paraphrase recall.
+- Deny-first matching in `parse_decision()` safely rejects mixed sentences containing `"don't"` or `"no"` even if the student intended to approve.
+- `app.py` still loads `router_v1.md` by default when `--router` is enabled (`router_v2.md` is added and ready for evaluation).
+- Optional real-STT voice trace (`logs/02_voice_query.json`) is not generated yet.
+- Thread-based timeouts stop waiting on slow tool handlers without forcibly killing the background thread.

@@ -76,10 +76,11 @@ class MemoryStore:
         return [dict(r) for r in rows]
 
     def recent_tickets(self, student_id: str, limit: int = 3) -> list[dict[str, Any]]:
-        """Most recent tickets first, used to give the agent long-term context."""
+        """Most recent tickets first for this student, used for long-term context."""
         rows = self.conn.execute(
-            "SELECT * FROM tickets ORDER BY created_at DESC, ticket_id DESC LIMIT ?",
-            (limit,),
+            "SELECT * FROM tickets WHERE student_id = ? "
+            "ORDER BY created_at DESC, ticket_id DESC LIMIT ?",
+            (student_id, limit),
         ).fetchall()
         return [dict(r) for r in rows]
 
